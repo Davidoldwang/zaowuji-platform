@@ -246,12 +246,13 @@
 
   $('#smsForm').addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     hideAlert();
     const code = $('#smsCode').value.trim();
     if (!code) return showAlert('请输入短信验证码');
     if (!/^\d{6}$/.test(code)) return showAlert('请输入 6 位数字验证码');
 
-    setLoading(event.currentTarget, true);
+    setLoading(form, true);
     try {
       const data = await api('/api/login/verify', {
         method: 'POST',
@@ -260,7 +261,7 @@
       saveAndEnter(data, '验证通过，正在进入工作台…');
     } catch (error) {
       showAlert(error.message);
-      setLoading(event.currentTarget, false);
+      setLoading(form, false);
     }
   });
 
@@ -270,22 +271,23 @@
 
   $('#loginForm').addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     hideAlert();
     const companyName = $('#loginCompany').value.trim();
     const password = $('#loginPassword').value;
     if (!companyName || !password) return showAlert('请输入公司名称和密码');
 
-    setLoading(event.currentTarget, true);
+    setLoading(form, true);
     try {
       const data = await api('/api/login', {
         method: 'POST',
         body: JSON.stringify({ mode: 'company', companyName, password })
       });
-      if (data.pending) { setLoading(event.currentTarget, false); return showSmsStep(data); }
+      if (data.pending) { setLoading(form, false); return showSmsStep(data); }
       saveAndEnter(data, '登录成功，正在进入工作台…');
     } catch (error) {
       showAlert(error.message);
-      setLoading(event.currentTarget, false);
+      setLoading(form, false);
     }
   });
 
@@ -293,6 +295,7 @@
 
   $('#staffForm').addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     hideAlert();
     const companyName = $('#staffCompany').value.trim();
     const username = $('#staffUsername').value.trim();
@@ -301,17 +304,17 @@
     if (!username) return showAlert('请填写员工账号');
     if (!password) return showAlert('请输入密码');
 
-    setLoading(event.currentTarget, true);
+    setLoading(form, true);
     try {
       const data = await api('/api/login', {
         method: 'POST',
         body: JSON.stringify({ mode: 'staff', companyName, username, password })
       });
-      if (data.pending) { setLoading(event.currentTarget, false); return showSmsStep(data); }
+      if (data.pending) { setLoading(form, false); return showSmsStep(data); }
       saveAndEnter(data, '登录成功，正在进入员工工作台…');
     } catch (error) {
       showAlert(error.message);
-      setLoading(event.currentTarget, false);
+      setLoading(form, false);
     }
   });
 
@@ -319,6 +322,7 @@
 
   $('#registerForm').addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     hideAlert();
 
     const companyName = $('#regCompany').value.trim();
@@ -333,7 +337,7 @@
     if (password !== password2) return showAlert('两次输入的密码不一致');
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showAlert('邮箱格式不正确');
 
-    setLoading(event.currentTarget, true);
+    setLoading(form, true);
     try {
       const data = await api('/api/register', {
         method: 'POST',
@@ -342,7 +346,7 @@
       saveAndEnter(data, '公司创建成功，正在进入工作台…');
     } catch (error) {
       showAlert(error.message);
-      setLoading(event.currentTarget, false);
+      setLoading(form, false);
     }
   });
 
@@ -350,6 +354,7 @@
 
   $('#forgotForm').addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     hideAlert();
     const email = $('#fgEmail').value.trim();
     const code = $('#fgCode').value.trim();
@@ -360,7 +365,7 @@
     if (newPassword.length < 6) return showAlert('新密码至少 6 位');
     if (newPassword !== newPassword2) return showAlert('两次输入的新密码不一致');
 
-    setLoading(event.currentTarget, true);
+    setLoading(form, true);
     try {
       await api('/api/reset-password', {
         method: 'POST',
@@ -370,7 +375,7 @@
       setTimeout(() => switchView('company'), 1200);
     } catch (error) {
       showAlert(error.message);
-      setLoading(event.currentTarget, false);
+      setLoading(form, false);
     }
   });
 
