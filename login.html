@@ -99,6 +99,7 @@
           <div class="field">
             <label for="regPhone">手机号</label>
             <input id="regPhone" name="phone" type="tel" autocomplete="tel" placeholder="11 位手机号（选填）">
+            <small>绑定手机号后，登录将开启短信验证码二次验证，账号更安全。</small>
           </div>
           <button class="auth-submit" type="submit"><span class="spinner"></span><span class="label">注册并进入工作台</span></button>
         </form>
@@ -136,6 +137,29 @@
             <input id="fgNewPassword2" name="newPassword2" type="password" autocomplete="new-password" placeholder="再次输入新密码" required>
           </div>
           <button class="auth-submit" type="submit"><span class="spinner"></span><span class="label">重置密码</span></button>
+        </form>
+
+        <form class="auth-form hidden" id="smsForm" novalidate>
+          <div class="sms-intro">
+            <span class="sms-icon">✓</span>
+            <div>
+              <b>账号密码校验通过</b>
+              <p>为保障账号安全，请输入绑定手机收到的短信验证码完成登录。</p>
+            </div>
+          </div>
+          <div class="field">
+            <label>验证码已发送至</label>
+            <div class="sms-phone" id="smsPhone">138****0000</div>
+          </div>
+          <div class="field">
+            <label for="smsCode">短信验证码 <em>*</em></label>
+            <div class="code-row">
+              <input id="smsCode" name="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码" required>
+              <button type="button" class="code-btn" id="resendCodeBtn">重新获取</button>
+            </div>
+          </div>
+          <button class="auth-submit" type="submit"><span class="spinner"></span><span class="label">验证并登录</span></button>
+          <button type="button" class="auth-text-btn" id="backToLogin">返回，重新输入密码</button>
         </form>
 
         <div class="auth-switch-line">

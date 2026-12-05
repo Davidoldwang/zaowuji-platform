@@ -112,6 +112,7 @@
 
   function switchView(next) {
     view = next;
+    $('#smsForm').classList.add('hidden');
     Object.keys(VIEWS).forEach(key => {
       const form = $(VIEWS[key].form);
       if (form) form.classList.toggle('hidden', key !== next);
@@ -186,6 +187,85 @@
   }
   $('#sendCodeBtn').addEventListener('click', sendCode);
 
+  /* ---------------- 登录短信二次验证 ---------------- */
+
+  const pendingLogin = { challenge: null, mode: 'company' };
+  let smsCountdown = 0;
+
+  function showSmsStep(data) {
+    pendingLogin.challenge = data.challenge;
+    pendingLogin.mode = data.mode || 'company';
+    $('#smsPhone').textContent = data.phoneMasked || '';
+    $('#smsCode').value = '';
+    $('#roleSwitch').classList.add('hidden');
+    $('#toRegister').classList.add('hidden');
+    $('#toForgot').classList.add('hidden');
+    $('#toLogin').classList.add('hidden');
+    Object.keys(VIEWS).forEach(key => {
+      const form = $(VIEWS[key].form);
+      if (form) form.classList.add('hidden');
+    });
+    $('#smsForm').classList.remove('hidden');
+    $('#authTitle').textContent = '短信验证';
+    $('#authDesc').textContent = '我们已向你的绑定手机发送验证码，请查收后填写。';
+    hideAlert();
+    if (data.demoCode) showAlert(`演示模式：验证码 ${data.demoCode}（5 分钟内有效）`, true);
+    else showAlert('验证码已发送到你的绑定手机，5 分钟内有效', true);
+    smsCountdown = 60;
+    tickSmsCountdown();
+    setTimeout(() => $('#smsCode').focus(), 60);
+  }
+
+  function tickSmsCountdown() {
+    const btn = $('#resendCodeBtn');
+    if (smsCountdown <= 0) { btn.disabled = false; btn.textContent = '重新获取'; return; }
+    btn.disabled = true;
+    btn.textContent = `${smsCountdown}s 后重发`;
+    smsCountdown -= 1;
+    setTimeout(tickSmsCountdown, 1000);
+  }
+
+  $('#resendCodeBtn').addEventListener('click', async () => {
+    hideAlert();
+    const btn = $('#resendCodeBtn');
+    btn.disabled = true;
+    try {
+      const data = await api('/api/login/sms/send', {
+        method: 'POST',
+        body: JSON.stringify({ challenge: pendingLogin.challenge })
+      });
+      if (data.demoCode) showAlert(`演示模式：验证码 ${data.demoCode}（5 分钟内有效）`, true);
+      else showAlert('验证码已重新发送，请查收', true);
+      smsCountdown = 60;
+      tickSmsCountdown();
+    } catch (error) {
+      showAlert(error.message);
+      btn.disabled = false;
+    }
+  });
+
+  $('#smsForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    hideAlert();
+    const code = $('#smsCode').value.trim();
+    if (!code) return showAlert('请输入短信验证码');
+    if (!/^\d{6}$/.test(code)) return showAlert('请输入 6 位数字验证码');
+
+    setLoading(event.currentTarget, true);
+    try {
+      const data = await api('/api/login/verify', {
+        method: 'POST',
+        body: JSON.stringify({ challenge: pendingLogin.challenge, code })
+      });
+      saveAndEnter(data, '验证通过，正在进入工作台…');
+    } catch (error) {
+      showAlert(error.message);
+      setLoading(event.currentTarget, false);
+    }
+  });
+
+  $('#backToLogin').addEventListener('click', () => switchView(pendingLogin.mode));
+
   /* ---------------- 企业登录 ---------------- */
 
   $('#loginForm').addEventListener('submit', async event => {
@@ -201,6 +281,7 @@
         method: 'POST',
         body: JSON.stringify({ mode: 'company', companyName, password })
       });
+      if (data.pending) { setLoading(event.currentTarget, false); return showSmsStep(data); }
       saveAndEnter(data, '登录成功，正在进入工作台…');
     } catch (error) {
       showAlert(error.message);
@@ -226,6 +307,7 @@
         method: 'POST',
         body: JSON.stringify({ mode: 'staff', companyName, username, password })
       });
+      if (data.pending) { setLoading(event.currentTarget, false); return showSmsStep(data); }
       saveAndEnter(data, '登录成功，正在进入员工工作台…');
     } catch (error) {
       showAlert(error.message);

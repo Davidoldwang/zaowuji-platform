@@ -17,6 +17,7 @@ let pool = null;          // Postgres 连接池
 let fileState = null;     // 文件模式下的账号数据
 let fileQueue = Promise.resolve(); // 串行化文件写入，避免并发覆盖
 const resetCodes = new Map();      // 找回密码验证码（文件模式，内存态，重启即失效）
+const loginChallenges = new Map(); // 登录短信验证码挑战（文件模式，内存态，重启即失效）
 
 const newId = prefix => `${prefix}_${crypto.randomBytes(8).toString('hex')}`;
 
@@ -99,6 +100,17 @@ async function pgInit() {
     CREATE INDEX IF NOT EXISTS idx_users_company ON users(company_id);
     CREATE INDEX IF NOT EXISTS idx_audit_company_time ON audit_logs(company_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_resets_contact ON password_resets(contact, created_at DESC);
+    CREATE TABLE IF NOT EXISTS login_challenges (
+      id         TEXT PRIMARY KEY,
+      user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      phone      TEXT NOT NULL,
+      code_hash  TEXT NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      attempts   INT NOT NULL DEFAULT 0,
+      used       BOOLEAN NOT NULL DEFAULT false,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_login_challenges_user ON login_challenges(user_id, created_at DESC);
   `);
   // 兼容早期版本：补充员工账号相关字段，并把全局唯一用户名改为「公司内唯一」
   await pool.query(`
@@ -733,6 +745,81 @@ async function consumeResetCode(contact, code, newPasswordHash) {
   return { ok: true, userId: rec.userId };
 }
 
+/* ------------------------------------------------------------------ */
+/* 登录短信验证码（二次验证挑战）                                       */
+/* ------------------------------------------------------------------ */
+
+async function createLoginChallenge(userId, phone) {
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const challenge = crypto.randomBytes(32).toString('hex');
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+  if (USE_PG) {
+    await pool.query(`DELETE FROM login_challenges WHERE user_id=$1`, [userId]);
+    await pool.query(
+      `INSERT INTO login_challenges (id,user_id,phone,code_hash,expires_at) VALUES ($1,$2,$3,$4,$5)`,
+      [challenge, userId, phone, hashSecret(code), expiresAt]
+    );
+    return { challenge, code };
+  }
+  loginChallenges.set(challenge, {
+    userId, phone, codeHash: hashSecret(code), expiresAt: expiresAt.toISOString(), attempts: 0, used: false
+  });
+  return { challenge, code };
+}
+
+/** 校验并核销登录验证码，成功返回 userId */
+async function consumeLoginChallenge(challenge, code) {
+  if (USE_PG) {
+    const { rows } = await pool.query(
+      `SELECT id, user_id, phone, code_hash, expires_at, attempts, used FROM login_challenges WHERE id=$1`, [challenge]
+    );
+    const r = rows[0];
+    if (!r) return { error: '登录会话已失效，请重新登录' };
+    if (r.used) return { error: '验证码已被使用，请重新登录' };
+    if (new Date(r.expires_at).getTime() < Date.now()) return { error: '验证码已过期，请重新获取' };
+    if (r.attempts >= 5) return { error: '尝试次数过多，请重新登录' };
+    if (!verifySecret(code, r.code_hash)) {
+      await pool.query(`UPDATE login_challenges SET attempts=attempts+1 WHERE id=$1`, [r.id]);
+      return { error: '短信验证码不正确' };
+    }
+    await pool.query(`UPDATE login_challenges SET used=true WHERE id=$1`, [r.id]);
+    return { ok: true, userId: r.user_id, phone: r.phone };
+  }
+  const rec = loginChallenges.get(challenge);
+  if (!rec) return { error: '登录会话已失效，请重新登录' };
+  if (rec.used) return { error: '验证码已被使用，请重新登录' };
+  if (new Date(rec.expiresAt).getTime() < Date.now()) return { error: '验证码已过期，请重新获取' };
+  if (rec.attempts >= 5) return { error: '尝试次数过多，请重新登录' };
+  if (!verifySecret(code, rec.codeHash)) { rec.attempts += 1; return { error: '短信验证码不正确' }; }
+  rec.used = true;
+  return { ok: true, userId: rec.userId, phone: rec.phone };
+}
+
+/** 重发验证码：复用原挑战，刷新验证码与有效期 */
+async function refreshLoginChallengeCode(challenge) {
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+  if (USE_PG) {
+    const { rows } = await pool.query(
+      `SELECT user_id, phone FROM login_challenges WHERE id=$1 AND used=false AND expires_at > now()`, [challenge]
+    );
+    if (!rows[0]) return { error: '登录会话已失效，请重新登录' };
+    await pool.query(
+      `UPDATE login_challenges SET code_hash=$1, expires_at=$2, attempts=0 WHERE id=$3`,
+      [hashSecret(code), expiresAt, challenge]
+    );
+    return { code, phone: rows[0].phone, userId: rows[0].user_id };
+  }
+  const rec = loginChallenges.get(challenge);
+  if (!rec || rec.used || new Date(rec.expiresAt).getTime() < Date.now()) {
+    return { error: '登录会话已失效，请重新登录' };
+  }
+  rec.codeHash = hashSecret(code);
+  rec.expiresAt = expiresAt.toISOString();
+  rec.attempts = 0;
+  return { code, phone: rec.phone, userId: rec.userId };
+}
+
 module.exports = {
   init, createAccount, findUserByUsername, findUserByCompanyName, getCompany,
   createSession, findSession, deleteSession,
@@ -741,5 +828,6 @@ module.exports = {
   listMembers, createMember, updateMember, deleteMember,
   addAuditLogs, listAuditLogs, updateTenantTask,
   getUserById, updateUserProfile, changeUserPassword, createResetCode, consumeResetCode,
+  createLoginChallenge, consumeLoginChallenge, refreshLoginChallengeCode,
   get driver() { return USE_PG ? 'postgres' : 'file'; }
 };

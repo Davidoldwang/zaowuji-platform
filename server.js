@@ -169,6 +169,39 @@ async function sendEmail(to, subject, text, html) {
   }
 }
 
+/* 登录短信验证码发送：配置 SMS_WEBHOOK_URL 时调用真实短信网关，否则降级为演示模式（验证码返回前端显示）。
+ * 接入阿里云 / 腾讯云短信时，可把各自的发送调用封装进 webhook，或在 sendSms 内按 provider 分支实现。 */
+const SMS = {
+  webhookUrl: process.env.SMS_WEBHOOK_URL || '',
+  webhookKey: process.env.SMS_WEBHOOK_KEY || '',
+  signName: process.env.SMS_SIGN_NAME || '造物集'
+};
+
+async function sendSms(phone, code) {
+  if (!SMS.webhookUrl) return { ok: false, reason: 'not-configured' };
+  if (typeof fetch !== 'function') return { ok: false, reason: 'fetch-missing' };
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (SMS.webhookKey) headers.Authorization = `Bearer ${SMS.webhookKey}`;
+    const res = await fetch(SMS.webhookUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        phone, code, signName: SMS.signName,
+        content: `【${SMS.signName}】你的登录验证码是 ${code}，5 分钟内有效。如非本人操作请忽略。`
+      })
+    });
+    if (!res.ok) return { ok: false, reason: 'sms-error' };
+    return { ok: true };
+  } catch (error) {
+    console.error('[sms] 发送失败：', error && error.message);
+    return { ok: false, reason: 'sms-error' };
+  }
+}
+
+const maskPhone = p => String(p || '').replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2');
+const isMobilePhone = p => /^1\d{10}$/.test(String(p || '').trim());
+
 /* ------------------------------------------------------------------ */
 /* 业务接口                                                            */
 /* ------------------------------------------------------------------ */
@@ -245,11 +278,79 @@ async function handleLogin(req, res) {
 
   rateClear(key);
   const company = await store.getCompany(user.companyId);
+
+  // 已绑定手机号 → 密码校验通过后进入短信二次验证
+  const phone = String(user.phone || '').trim();
+  if (isMobilePhone(phone)) {
+    const { challenge, code } = await store.createLoginChallenge(user.id, phone);
+    const send = await sendSms(phone, code);
+    const demoCode = send.ok || send.reason === 'sms-error' ? null : code; // 未配置网关时演示模式
+    return json(res, 200, {
+      pending: true,
+      challenge,
+      mode,
+      phoneMasked: maskPhone(phone),
+      expiresIn: 300,
+      demo: !!demoCode,
+      demoCode
+    });
+  }
+
+  // 未绑定手机号 → 直接登录（保持原有行为）
   const { token, expiresAt } = await store.createSession(user.id, SESSION_TTL_MS);
   if (user.role !== 'staff') {
     store.addAuditLogs(user.companyId, [{
       actor: user.displayName || user.username, role: user.role, action: 'login',
       target: ROLE_LABEL[user.role] || user.role, detail: `${mode === 'staff' ? '员工入口' : '企业入口'}登录成功`
+    }]).catch(() => {});
+  }
+  json(res, 200, {
+    token,
+    expiresAt,
+    user: {
+      id: user.id, username: user.username, displayName: user.displayName,
+      role: user.role, staffId: user.staffId || null,
+      email: user.email || '', phone: user.phone || ''
+    },
+    company: company ? { id: company.id, name: company.name } : { id: user.companyId, name: '未命名公司' }
+  });
+}
+
+/* 登录短信验证码：重发 / 核验 */
+
+async function handleLoginSmsResend(req, res) {
+  const body = await readBody(req);
+  const challenge = str(body.challenge, 80);
+  if (!challenge) return fail(res, 400, '登录会话已失效，请重新登录');
+  const ip = req.socket.remoteAddress || 'unknown';
+  if (rateHit(`sms|${ip}|${challenge}`)) return fail(res, 429, '发送过于频繁，请稍后再试');
+
+  const result = await store.refreshLoginChallengeCode(challenge);
+  if (result.error) return fail(res, 400, result.error);
+  const send = await sendSms(result.phone, result.code);
+  const demoCode = send.ok || send.reason === 'sms-error' ? null : result.code;
+  json(res, 200, { ok: true, demo: !!demoCode, demoCode });
+}
+
+async function handleLoginSmsVerify(req, res) {
+  const body = await readBody(req);
+  const challenge = str(body.challenge, 80);
+  const code = str(body.code, 8);
+  if (!challenge || !code) return fail(res, 400, '请填写短信验证码');
+
+  const result = await store.consumeLoginChallenge(challenge, code);
+  if (result.error) return fail(res, 400, result.error);
+
+  const user = await store.getUserById(result.userId);
+  if (!user) return fail(res, 401, '账号不存在，请重新登录');
+  if (user.status === 'disabled') return fail(res, 403, '该账号已停用，请联系公司管理员');
+
+  const company = await store.getCompany(user.companyId);
+  const { token, expiresAt } = await store.createSession(user.id, SESSION_TTL_MS);
+  if (user.role !== 'staff') {
+    store.addAuditLogs(user.companyId, [{
+      actor: user.displayName || user.username, role: user.role, action: 'login',
+      target: ROLE_LABEL[user.role] || user.role, detail: '短信验证码登录成功'
     }]).catch(() => {});
   }
   json(res, 200, {
@@ -605,6 +706,8 @@ const server = http.createServer(async (req, res) => {
       const route = `${req.method} ${pathname}`;
       if (route === 'POST /api/register') return await handleRegister(req, res);
       if (route === 'POST /api/login') return await handleLogin(req, res);
+      if (route === 'POST /api/login/sms/send') return await handleLoginSmsResend(req, res);
+      if (route === 'POST /api/login/verify') return await handleLoginSmsVerify(req, res);
       if (route === 'POST /api/logout') return await handleLogout(req, res);
       if (route === 'GET /api/me') return await handleMe(req, res);
       if (route === 'POST /api/forgot') return await handleForgot(req, res);

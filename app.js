@@ -394,6 +394,7 @@ function openAccountPanel() {
       <div><span>手机号</span><strong>${esc(phone || '未绑定')}</strong></div>
     </div>
     ${!email ? `<div class="account-hint">${icon('warning')}尚未绑定找回邮箱，忘记密码时将无法自助找回，可点下方「联系方式」补充。</div>` : ''}
+    ${!phone ? `<div class="account-hint">${icon('warning')}尚未绑定手机号，绑定后登录将开启短信验证码二次验证。</div>` : ''}
     <div class="detail-section"><h4>当前角色权限</h4><ul class="perm-list">${perms.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>
     <div class="form-footer">
       <button class="secondary-btn" data-action="change-password">${icon('key')}修改密码</button>
