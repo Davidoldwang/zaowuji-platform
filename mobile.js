@@ -4,12 +4,16 @@
 'use strict';
 
 const mUi = {
-  search: { projects: '', clients: '', products: '', inventory: '', tasks: '', staff: '' },
+  search: { projects: '', clients: '', products: '', inventory: '', tasks: '', staff: '', suppliers: '', inquiries: '', proposals: '', designs: '' },
   projectStatus: '',
   clientCredit: '',
   productType: '',
   inventoryFilter: '',
-  taskStatus: ''
+  taskStatus: '',
+  supplierStatus: '',
+  inquiryStatus: '',
+  proposalStatus: '',
+  designStatus: ''
 };
 
 const META = {
@@ -19,7 +23,11 @@ const META = {
   clients: {label:'客户管理', title:'客户管理', eyebrow:'CLIENT RELATIONSHIP'},
   products: {label:'产品信息', title:'产品信息', eyebrow:'PRODUCT LIBRARY'},
   inventory: {label:'库存管理', title:'库存管理', eyebrow:'INVENTORY CONTROL'},
-  staff: {label:'员工管理', title:'员工管理', eyebrow:'TEAM ROSTER'}
+  staff: {label:'员工管理', title:'员工管理', eyebrow:'TEAM ROSTER'},
+  suppliers: {label:'供应商管理', title:'供应商管理', eyebrow:'SUPPLIER NETWORK'},
+  inquiries: {label:'采购询价', title:'采购询价', eyebrow:'PROCUREMENT INQUIRY'},
+  proposals: {label:'策划提案', title:'策划提案', eyebrow:'CREATIVE PROPOSAL'},
+  designs: {label:'产品设计', title:'产品设计', eyebrow:'PRODUCT DESIGN'}
 };
 
 const mEsc = esc;
@@ -288,6 +296,63 @@ function renderMobileStaff() {
     <div class="m-staff-list">${cards || mEmpty('暂无员工档案')}</div>`;
 }
 
+function renderMobileSuppliers() {
+  const list = db.suppliers.filter(s=>{
+    const hay = `${s.name}${s.category}${s.contact}${s.phone}`.toLowerCase();
+    return (!mUi.search.suppliers || hay.includes(mUi.search.suppliers.toLowerCase())) && (!mUi.supplierStatus || s.cooperation === mUi.supplierStatus);
+  });
+  const avg = db.suppliers.length ? (db.suppliers.reduce((a,s)=>a+Number(s.rating||0),0)/db.suppliers.length).toFixed(1) : '0';
+  return `${mPageHeader('suppliers','供应商档案与合作评级，采购比价的基础。',mHeaderAction('add-supplier','plus','新增供应商'))}
+    ${mSummary([[String(db.suppliers.length),'供应商'],[String(db.suppliers.filter(s=>s.cooperation==='合作中').length),'合作中'],[`${avg} 分`,'平均评分']])}
+    ${mSearch('suppliers','搜索供应商、品类或联系人')}
+    <div class="m-filter-chips">${['',...supplierCooperation].map(s=>mChip(s||'全部状态',mUi.supplierStatus===s,`data-msupplier-status="${s}"`)).join('')}</div>
+    <div class="m-supplier-list">${list.map(s=>`<article class="m-supplier-card" data-mcard="suppliers" data-mtext="${mEsc(`${s.name}${s.category}${s.contact}${s.phone}`.toLowerCase())}">
+      <div class="m-supplier-head">${mAvatar(s.name)}<div class="m-supplier-name"><strong>${mEsc(s.name)}</strong><small>${mEsc(s.category||'未填品类')}</small></div>${mBadge(s.cooperation||'待考察')}</div>
+      <div class="m-supplier-meta"><span>${mIcon('user')}${mEsc(s.contact||'—')} · ${mEsc(s.phone||'—')}</span><span>${ratingStars(Number(s.rating||0))}</span></div>
+      ${canEdit()?`<div class="m-staff-actions"><button class="m-mini-btn" data-action="edit-supplier" data-id="${s.id}">${mIcon('edit')}编辑</button></div>`:''}
+    </article>`).join('') || mEmpty('暂无供应商档案')}</div>`;
+}
+
+function renderMobileInquiries() {
+  const list = db.inquiries.filter(q=>{
+    const hay = `${q.title}${q.productName}${q.spec}`.toLowerCase();
+    return (!mUi.search.inquiries || hay.includes(mUi.search.inquiries.toLowerCase())) && (!mUi.inquiryStatus || q.status===mUi.inquiryStatus);
+  }).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+  return `${mPageHeader('inquiries','1688 询价比价，多家供应商一键定标。',mHeaderAction('add-inquiry','plus','发起询价'))}
+    ${mSummary([[String(db.inquiries.length),'询价单'],[String(db.inquiries.filter(q=>q.status==='已比价').length),'已比价'],[String(db.inquiries.filter(q=>q.status==='已定标').length),'已定标']])}
+    ${mSearch('inquiries','搜索询价产品或规格')}
+    <div class="m-filter-chips">${['','询价中','已比价','已定标','已关闭'].map(s=>mChip(s||'全部状态',mUi.inquiryStatus===s,`data-minquiry-status="${s}"`)).join('')}</div>
+    <div class="m-inquiry-list">${list.map(q=>`<article class="inquiry-card" style="margin-bottom:12px">
+      <div class="inquiry-head"><div class="inquiry-title"><span class="inquiry-icon">${mIcon('cart')}</span><div><h3>${mEsc(q.title||q.productName)}</h3><p>${mEsc(q.productName)}${q.spec?` · ${mEsc(q.spec)}`:''} · ${Number(q.quantity||0).toLocaleString()} 件</p></div></div>${mBadge(q.status)}</div>
+      ${(q.quotes||[]).length?`<div class="m-quote-list">${q.quotes.map(x=>`<div class="m-quote-row ${q.chosenQuoteId===x.id?'chosen':''}"><div><strong>${mEsc(x.supplierName)}</strong><small>起订 ${x.moq} · 交期 ${x.delivery} 天 · ${ratingStars(x.rating)}</small></div><div class="m-quote-right"><b>${mMoney(x.price)}</b>${q.chosenQuoteId===x.id?'<span class="m-badge green">已定标</span>':(canEdit()&&q.status!=='已定标'?`<button class="m-mini-btn" data-action="choose-quote" data-id="${q.id}" data-quote="${x.id}">定标</button>`:'')}</div></div>`).join('')}</div>`:''}
+      ${canEdit()?`<div class="inquiry-actions"><button class="secondary-btn small" data-action="run-inquiry" data-id="${q.id}">${mIcon('wand')}${(q.quotes||[]).length?'重新询价':'1688 询价'}</button><button class="secondary-btn small" data-action="edit-inquiry" data-id="${q.id}">${mIcon('edit')}编辑</button></div>`:''}
+    </article>`).join('') || mEmpty('暂无询价单')}</div>`;
+}
+
+function renderMobileProposals() {
+  const list = db.proposals.filter(p=>{
+    const hay = `${p.title}${p.idea}${p.culture}`.toLowerCase();
+    return (!mUi.search.proposals || hay.includes(mUi.search.proposals.toLowerCase())) && (!mUi.proposalStatus || p.status===mUi.proposalStatus);
+  }).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+  return `${mPageHeader('proposals','输入创意，AI 专家生成策划提案。',mHeaderAction('add-proposal','plus','新建提案'))}
+    ${mSummary([[String(db.proposals.length),'提案'],[String(db.proposals.filter(p=>p.status==='已生成').length),'已生成'],[String(db.proposals.filter(p=>p.status==='已采纳').length),'已采纳']])}
+    ${mSearch('proposals','搜索提案、创意或文化元素')}
+    <div class="m-filter-chips">${['','草稿','已生成','已采纳'].map(s=>mChip(s||'全部状态',mUi.proposalStatus===s,`data-mproposal-status="${s}"`)).join('')}</div>
+    <div class="creative-grid">${list.map(proposalCard).join('') || mEmpty('暂无策划提案')}</div>`;
+}
+
+function renderMobileDesigns() {
+  const list = db.designs.filter(d=>{
+    const hay = `${d.title}${d.theme}${d.type}${d.style}`.toLowerCase();
+    return (!mUi.search.designs || hay.includes(mUi.search.designs.toLowerCase())) && (!mUi.designStatus || d.status===mUi.designStatus);
+  }).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+  return `${mPageHeader('designs','从提案到落地，AI 专家生成设计方案。',mHeaderAction('add-design','plus','新建设计'))}
+    ${mSummary([[String(db.designs.length),'设计'],[String(db.designs.filter(d=>d.status==='已生成').length),'已生成'],[String(db.designs.filter(d=>d.status==='已采纳').length),'已采纳']])}
+    ${mSearch('designs','搜索设计主题、类型或风格')}
+    <div class="m-filter-chips">${['','草稿','已生成','已采纳'].map(s=>mChip(s||'全部状态',mUi.designStatus===s,`data-mdesign-status="${s}"`)).join('')}</div>
+    <div class="creative-grid">${list.map(designCard).join('') || mEmpty('暂无设计方案')}</div>`;
+}
+
 function updateMobileShell() {
   const meta = META[ui.page] || META.dashboard;
   // 页头副标题显示「公司 · 角色」，便于确认自己在哪家客户、以什么身份操作
@@ -313,7 +378,11 @@ function renderMobile() {
     clients: renderMobileClients,
     products: renderMobileProducts,
     inventory: renderMobileInventory,
-    staff: renderMobileStaff
+    staff: renderMobileStaff,
+    suppliers: renderMobileSuppliers,
+    inquiries: renderMobileInquiries,
+    proposals: renderMobileProposals,
+    designs: renderMobileDesigns
   };
   $('#pageContent').innerHTML = (pages[ui.page] || renderMobileDashboard)();
   updateMobileShell();
@@ -348,6 +417,14 @@ document.addEventListener('click',event=>{
   if(productType) { mUi.productType = productType.dataset.mproductType; renderMobile(); return; }
   const inventoryFilter = event.target.closest('[data-minventory-filter]');
   if(inventoryFilter) { mUi.inventoryFilter = inventoryFilter.dataset.minventoryFilter; renderMobile(); return; }
+  const supplierStatus = event.target.closest('[data-msupplier-status]');
+  if(supplierStatus) { mUi.supplierStatus = supplierStatus.dataset.msupplierStatus; renderMobile(); return; }
+  const inquiryStatus = event.target.closest('[data-minquiry-status]');
+  if(inquiryStatus) { mUi.inquiryStatus = inquiryStatus.dataset.minquiryStatus; renderMobile(); return; }
+  const proposalStatus = event.target.closest('[data-mproposal-status]');
+  if(proposalStatus) { mUi.proposalStatus = proposalStatus.dataset.mproposalStatus; renderMobile(); return; }
+  const designStatus = event.target.closest('[data-mdesign-status]');
+  if(designStatus) { mUi.designStatus = designStatus.dataset.mdesignStatus; renderMobile(); return; }
 });
 
 document.addEventListener('input',event=>{

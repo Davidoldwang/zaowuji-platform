@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const store = require('./store');
+const ai = require('./ai');
 
 const ROOT = __dirname;
 const PORT = process.env.PORT || 8080;
@@ -387,7 +388,8 @@ async function handleResetPassword(req, res) {
 
 async function handlePutData(req, res, session) {
   const body = await readBody(req);
-  const keys = ['clients', 'products', 'projects', 'tasks', 'movements', 'invoices', 'payments', 'staff', 'handovers'];
+  const keys = ['clients', 'products', 'projects', 'tasks', 'movements', 'invoices', 'payments', 'staff', 'handovers',
+    'suppliers', 'inquiries', 'proposals', 'designs'];
   for (const key of keys) {
     if (!Array.isArray(body[key])) return fail(res, 400, `数据格式不正确：${key} 应为数组`);
   }
@@ -513,6 +515,45 @@ async function handleTaskProgress(req, res, session, taskId) {
   json(res, 200, { task: result.task });
 }
 
+/* -------------------------- AI 生成（演示模式） --------------------------
+ * 策划提案 / 设计方案 / 1688 采购询价比价。
+ * 当前为内置确定性模板引擎，仅需登录即可调用；接入真实大模型时替换 ai.js 实现即可。
+ */
+
+const MAX_AI_INPUT = 800;   // 单个 AI 输入字段上限
+
+async function handleAiProposal(req, res) {
+  const body = await readBody(req);
+  const out = ai.generateProposal({
+    title: str(body.title, 60), idea: str(body.idea, MAX_AI_INPUT),
+    culture: str(body.culture, 120), audience: str(body.audience, 120),
+    priceBand: str(body.priceBand, 60), channel: str(body.channel, 120),
+    budget: str(body.budget, 60), style: str(body.style, 60)
+  });
+  json(res, 200, out);
+}
+
+async function handleAiDesign(req, res) {
+  const body = await readBody(req);
+  const out = ai.generateDesign({
+    title: str(body.title, 60), type: str(body.type, 60),
+    theme: str(body.theme, 120), style: str(body.style, 60),
+    color: str(body.color, 120), material: str(body.material, 120),
+    audience: str(body.audience, 120), spec: str(body.spec, 120)
+  });
+  json(res, 200, out);
+}
+
+async function handleAiInquiry(req, res) {
+  const body = await readBody(req);
+  if (!str(body.productName, 60)) return fail(res, 400, '请填写询价产品名称');
+  const quotes = ai.generateInquiryQuotes({
+    productName: str(body.productName, 60), spec: str(body.spec, 120),
+    quantity: Number(body.quantity) || 1000, targetPrice: Number(body.targetPrice) || 0
+  });
+  json(res, 200, { quotes, demo: true });
+}
+
 /* ------------------------------------------------------------------ */
 /* 静态资源                                                            */
 /* ------------------------------------------------------------------ */
@@ -572,6 +613,21 @@ const server = http.createServer(async (req, res) => {
         const session = await requireSession(req, res);
         if (!session) return;
         return await handleChangePassword(req, res, session);
+      }
+      if (route === 'POST /api/ai/proposal') {
+        const session = await requireSession(req, res, 2);
+        if (!session) return;
+        return await handleAiProposal(req, res);
+      }
+      if (route === 'POST /api/ai/design') {
+        const session = await requireSession(req, res, 2);
+        if (!session) return;
+        return await handleAiDesign(req, res);
+      }
+      if (route === 'POST /api/ai/inquiry') {
+        const session = await requireSession(req, res, 2);
+        if (!session) return;
+        return await handleAiInquiry(req, res);
       }
       if (route === 'PATCH /api/me') {
         const session = await requireSession(req, res);

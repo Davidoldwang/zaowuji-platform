@@ -326,7 +326,8 @@ async function deleteSession(token) {
 
 const EMPTY_DB = () => ({
   clients: [], products: [], projects: [], tasks: [], movements: [], invoices: [], payments: [],
-  staff: [], handovers: []
+  staff: [], handovers: [],
+  suppliers: [], inquiries: [], proposals: [], designs: []
 });
 
 async function getTenantData(companyId) {

@@ -66,7 +66,13 @@ const icons = {
   phone: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>',
   shuffle: '<path d="M4 7h4l8 10h4M4 17h4l2-2.5M15 7h5"/><path d="m17 4 3 3-3 3M17 14l3 3-3 3"/>',
   credit: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',
-  checkCircle: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>'
+  checkCircle: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  truck: '<path d="M1 4h14v12H1z"/><path d="M15 9h4l4 4v3h-8z"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/>',
+  cart: '<circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/><path d="M2 3h3l2.6 12h11l2.4-9H6"/>',
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 1 3.5 10.9c-.7.6-1 1.2-1 2.1h-5c0-.9-.3-1.5-1-2.1A6 6 0 0 1 12 3Z"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18h1.5a1.5 1.5 0 0 0 0-3H12a1.5 1.5 0 0 1 0-3h1a2 2 0 0 0 2-2V9a6 6 0 0 0-3-6Z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
+  wand: '<path d="M12 4l1.8 4.2L18 10l-4.2 1.8L12 16l-1.8-4.2L6 10l4.2-1.8L12 4Z"/><path d="M5 3l.8 1.9 1.9.8-1.9.8L5 8.4l-.8-1.9-1.9-.8 1.9-.8L5 3Z"/><path d="M19 15l.8 1.9 1.9.8-1.9.8L19 20.4l-.8-1.9-1.9-.8 1.9-.8L19 15Z"/>',
+  star: '<path d="m12 3 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.1l5.8-.8L12 3Z"/>'
 };
 const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name] || icons.box}</svg>`;
 
@@ -171,7 +177,7 @@ const seed = {
 
 /* ---------------- 账号会话与云端数据 ---------------- */
 const SESSION_KEY = 'zwj_session_v1';
-const EMPTY_DB = () => ({clients:[],products:[],projects:[],tasks:[],movements:[],invoices:[],payments:[],staff:[],handovers:[]});
+const EMPTY_DB = () => ({clients:[],products:[],projects:[],tasks:[],movements:[],invoices:[],payments:[],staff:[],handovers:[],suppliers:[],inquiries:[],proposals:[],designs:[]});
 const readSession = () => {
   try { const raw = localStorage.getItem(SESSION_KEY); return raw ? JSON.parse(raw) : null; }
   catch (error) { return null; }
@@ -199,7 +205,7 @@ const canEdit = () => !isStaff();            // 可编辑业务数据
 const canManageAccounts = () => isAdmin();   // 可管理登录账号
 const canViewLogs = () => !isStaff();        // 可查看操作记录
 
-const PAGE_LABEL = {dashboard:'综合看板',projects:'开发进度',tasks:'员工工作',staff:'员工管理',clients:'客户管理',products:'产品信息',inventory:'库存管理',logs:'修改记录'};
+const PAGE_LABEL = {dashboard:'综合看板',projects:'开发进度',tasks:'员工工作',staff:'员工管理',clients:'客户管理',products:'产品信息',inventory:'库存管理',logs:'修改记录',suppliers:'供应商管理',inquiries:'采购询价',proposals:'策划提案',designs:'产品设计'};
 const ACTION_LABEL = {view:'查看',create:'新增',update:'修改',delete:'删除',login:'登录',logout:'退出',account:'账号'};
 
 // 未登录时带上当前页面，登录后原路返回
@@ -263,7 +269,11 @@ const normalizeDb = data => {
     invoices: Array.isArray(data && data.invoices) ? data.invoices : [],
     payments: Array.isArray(data && data.payments) ? data.payments : [],
     staff: Array.isArray(data && data.staff) ? data.staff : [],
-    handovers: Array.isArray(data && data.handovers) ? data.handovers : []
+    handovers: Array.isArray(data && data.handovers) ? data.handovers : [],
+    suppliers: Array.isArray(data && data.suppliers) ? data.suppliers : [],
+    inquiries: Array.isArray(data && data.inquiries) ? data.inquiries : [],
+    proposals: Array.isArray(data && data.proposals) ? data.proposals : [],
+    designs: Array.isArray(data && data.designs) ? data.designs : []
   };
   // 老数据没有员工档案：按任务、项目、流水里出现过的负责人自动建档，避免负责人丢失
   if (!next.staff.length) {
@@ -444,6 +454,10 @@ const staffNames = () => {
 const staffOwnerOptions = () => staffNames();
 const staffByName = name => db.staff.find(s => s.name === name);
 const staffById = id => db.staff.find(s => s.id === id);
+const supplierById = id => db.suppliers.find(s => s.id === id);
+const inquiryById = id => db.inquiries.find(q => q.id === id);
+const proposalById = id => db.proposals.find(p => p.id === id);
+const designById = id => db.designs.find(d => d.id === id);
 /** 登录账号与员工档案的对应关系 */
 const memberById = id => (ui.members || []).find(m => m.id === id);
 const memberByStaff = staffId => (ui.members || []).find(m => m.staffId === staffId);
@@ -485,7 +499,7 @@ const currentStaffName = () => {
   return first ? first.name : display;
 };
 const statusBadge = status => {
-  const map = {'已完成':'green','进行中':'blue','存在延期':'red','延期':'red','未开始':'gray','待开始':'gray','已开票':'green','待开票':'orange','低库存':'red','充足':'green','在职':'green','停用':'gray'};
+  const map = {'已完成':'green','进行中':'blue','存在延期':'red','延期':'red','未开始':'gray','待开始':'gray','已开票':'green','待开票':'orange','低库存':'red','充足':'green','在职':'green','停用':'gray','合作中':'green','待考察':'orange','已暂停':'gray','询价中':'blue','已比价':'orange','已定标':'green','已关闭':'gray','草稿':'gray','已生成':'blue','已采纳':'green'};
   return `<span class="badge ${map[status]||'gray'}">${esc(status)}</span>`;
 };
 const ownerHtml = name => `<span class="owner"><i class="mini-avatar">${esc(name.slice(0,1))}</i>${esc(name)}</span>`;
@@ -702,6 +716,130 @@ function renderStaff() {
   <section class="card"><div class="card-header"><div class="card-title"><h3>交接记录</h3><p>最近 6 条工作移交记录，便于追溯</p></div></div><div class="card-body">${logs || '<p class="form-hint">还没有交接记录。员工离职或换岗时，用「交接工作」把任务与节点转给同事。</p>'}</div></section>`;
 }
 
+/* ---------------- 供应商管理 ---------------- */
+
+const supplierCooperation = ['合作中', '待考察', '已暂停'];
+const ratingStars = n => `<span class="rating">${icon('star')}<b>${Number(n || 0).toFixed(1)}</b></span>`;
+
+function renderSuppliers() {
+  const f = ui.filters.suppliers || {};
+  const rows = db.suppliers.filter(s => {
+    const text = `${s.name}${s.category}${s.contact}${s.phone}${s.email}${s.address}${s.note}`.toLowerCase();
+    if (f.search && !text.includes(f.search.toLowerCase())) return false;
+    if (f.status && s.cooperation !== f.status) return false;
+    return true;
+  });
+  const active = db.suppliers.filter(s => s.cooperation === '合作中');
+  const pending = db.suppliers.filter(s => s.cooperation === '待考察');
+  const avgRating = db.suppliers.length ? (db.suppliers.reduce((sum,s)=>sum+Number(s.rating||0),0)/db.suppliers.length).toFixed(1) : '0';
+  const cats = [...new Set(db.suppliers.map(s => s.category).filter(Boolean))];
+  return `${pageHeading('SUPPLIER NETWORK','供应商管理','沉淀供应商档案与合作评级，为采购询价与定标提供比价基础。',`<button class="secondary-btn" data-action="export" data-type="suppliers">${icon('download')}导出</button>${canEdit()?`<button class="primary-btn" data-action="add-supplier">${icon('plus')}新增供应商</button>`:readOnlyChip()}`)}
+  <section class="stats-grid"><div class="stat-card"><div class="stat-top"><span>供应商档案</span><i class="stat-icon">${icon('truck')}</i></div><div class="stat-value">${db.suppliers.length}<small>家</small></div><div class="stat-foot">${cats.length} 个主营品类</div></div><div class="stat-card"><div class="stat-top"><span>合作中</span><i class="stat-icon blue">${icon('checkCircle')}</i></div><div class="stat-value">${active.length}<small>家</small></div><div class="stat-foot">稳定供货伙伴</div></div><div class="stat-card"><div class="stat-top"><span>待考察</span><i class="stat-icon orange">${icon('clock')}</i></div><div class="stat-value">${pending.length}<small>家</small></div><div class="stat-foot">建议先小单试做</div></div><div class="stat-card"><div class="stat-top"><span>平均评分</span><i class="stat-icon red">${icon('star')}</i></div><div class="stat-value">${avgRating}<small>分</small></div><div class="stat-foot">满分 5 分</div></div></section>
+  ${filterBar('suppliers','搜索供应商、主营品类或联系人…',selectFilter('suppliers','status',supplierCooperation,f.status))}
+  <section class="table-card"><div class="table-wrap"><table><thead><tr><th>供应商 / 主营品类</th><th>联系人 / 联系方式</th><th>邮箱</th><th>地址</th><th>合作评分</th><th>合作状态</th><th>操作</th></tr></thead><tbody>${rows.map(s=>`<tr><td><span class="cell-main">${esc(s.name)}</span><span class="cell-sub">${esc(s.category||'未填品类')}</span></td><td><span class="cell-main" style="font-weight:500">${esc(s.contact||'—')}</span><span class="cell-sub">${esc(s.phone||'')}</span></td><td>${esc(s.email||'—')}</td><td><span title="${esc(s.address||'')}" style="display:block;max-width:170px;overflow:hidden;text-overflow:ellipsis">${esc(s.address||'—')}</span></td><td>${ratingStars(s.rating)}</td><td>${statusBadge(s.cooperation||'待考察')}</td><td><div class="table-actions">${actionButton('edit-supplier',s.id,'edit')}${canEdit()?`<button data-action="remove-supplier" data-id="${s.id}" title="删除">${icon('trash')}</button>`:''}</div></td></tr>`).join('')}</tbody></table></div>${!rows.length?emptyState('暂无供应商档案','点右上角「新增供应商」建立第一家供应商'):''}</section>`;
+}
+
+/* ---------------- 采购询价（1688 演示） ---------------- */
+
+function quoteRow(q, quote) {
+  const chosen = q.chosenQuoteId === quote.id;
+  return `<tr class="${chosen ? 'quote-chosen' : ''}">
+    <td><span class="cell-main">${esc(quote.supplierName)}</span><span class="cell-sub">${esc(quote.source||'')}</span></td>
+    <td><span class="cell-main" style="color:${chosen?'var(--green)':'var(--ink)'}">${money(quote.price)}</span></td>
+    <td>${Number(quote.moq).toLocaleString()} 件</td>
+    <td>${quote.delivery} 天</td>
+    <td>${ratingStars(quote.rating)}</td>
+    <td><span class="cell-sub" style="margin:0;max-width:150px;overflow:hidden;text-overflow:ellipsis" title="${esc(quote.note||'')}">${esc(quote.note||'—')}</span></td>
+    <td>${chosen ? `<span class="badge green">已定标</span>` : (q.status!=='已定标'&&canEdit() ? `<button class="ghost-btn" data-action="choose-quote" data-id="${q.id}" data-quote="${quote.id}">定标</button>` : '')}</td>
+  </tr>`;
+}
+
+function renderInquiries() {
+  const f = ui.filters.inquiries || {};
+  const rows = db.inquiries.filter(q => {
+    const text = `${q.title}${q.productName}${q.spec}`.toLowerCase();
+    if (f.search && !text.includes(f.search.toLowerCase())) return false;
+    if (f.status && q.status !== f.status) return false;
+    return true;
+  }).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+  const stats = ['询价中','已比价','已定标','已关闭'];
+  return `${pageHeading('PROCUREMENT INQUIRY','采购询价','向阿里巴巴 1688 发起询价，多家供应商比价后一键定标（当前为演示模式）。',`<button class="secondary-btn" data-action="export" data-type="inquiries">${icon('download')}导出</button>${canEdit()?`<button class="primary-btn" data-action="add-inquiry">${icon('plus')}发起询价</button>`:readOnlyChip()}`)}
+  <section class="stats-grid"><div class="stat-card"><div class="stat-top"><span>询价单</span><i class="stat-icon">${icon('cart')}</i></div><div class="stat-value">${db.inquiries.length}<small>张</small></div><div class="stat-foot">累计采购询价</div></div><div class="stat-card"><div class="stat-top"><span>询价中</span><i class="stat-icon blue">${icon('clock')}</i></div><div class="stat-value">${db.inquiries.filter(q=>q.status==='询价中').length}<small>张</small></div><div class="stat-foot">待发起 1688 询价</div></div><div class="stat-card"><div class="stat-top"><span>已比价</span><i class="stat-icon orange">${icon('layers')}</i></div><div class="stat-value">${db.inquiries.filter(q=>q.status==='已比价').length}<small>张</small></div><div class="stat-foot">报价待定标</div></div><div class="stat-card"><div class="stat-top"><span>已定标</span><i class="stat-icon red">${icon('checkCircle')}</i></div><div class="stat-value">${db.inquiries.filter(q=>q.status==='已定标').length}<small>张</small></div><div class="stat-foot">锁定最优供应商</div></div></section>
+  ${filterBar('inquiries','搜索询价产品、规格或编号…',selectFilter('inquiries','status',stats,f.status))}
+  <section class="inquiry-list">${rows.map(q=>{
+    const best = q.quotes.length ? [...q.quotes].sort((a,b)=>a.price-b.price)[0] : null;
+    return `<article class="inquiry-card">
+      <div class="inquiry-head">
+        <div class="inquiry-title"><span class="inquiry-icon">${icon('cart')}</span><div><h3>${esc(q.title||q.productName)}</h3><p>${esc(q.productName)}${q.spec?` · ${esc(q.spec)}`:''} · 数量 ${Number(q.quantity||0).toLocaleString()} 件${q.targetPrice?` · 目标价 ${money(q.targetPrice)}`:''}</p></div></div>
+        <div class="inquiry-right">${statusBadge(q.status)}<span class="cell-sub" style="margin:0">截止 ${esc(q.deadline||'—')}</span></div>
+      </div>
+      ${q.quotes.length?`<div class="table-wrap quote-table"><table><thead><tr><th>供应商</th><th>报价</th><th>起订量</th><th>交期</th><th>评分</th><th>备注</th><th>操作</th></tr></thead><tbody>${q.quotes.map(quote=>quoteRow(q,quote)).join('')}</tbody></table></div>`:(q.status==='询价中'?'<div class="inquiry-empty">尚未发起询价，点击下方「1688 询价」获取多家供应商报价。</div>':'<div class="inquiry-empty">暂无报价记录。</div>')}
+      ${best && q.status!=='已定标' ? `<div class="inquiry-hint">${icon('trend')}当前最低报价：${esc(best.supplierName)} · ${money(best.price)}（建议定标）</div>`:''}
+      <div class="inquiry-actions">
+        ${canEdit()?`<button class="secondary-btn small" data-action="run-inquiry" data-id="${q.id}" ${q.quotes.length?'':'style="font-weight:700"'}>${icon('wand')}${q.quotes.length?'重新 1688 询价':'1688 询价'}</button><button class="secondary-btn small" data-action="edit-inquiry" data-id="${q.id}">${icon('edit')}编辑</button><button class="ghost-btn danger" data-action="remove-inquiry" data-id="${q.id}">删除</button>`:`<span class="form-hint">只读账号</span>`}
+      </div>
+    </article>`;
+  }).join('')}</section>${!rows.length?emptyState('暂无询价单','点右上角「发起询价」创建第一张询价单'):''}`;
+}
+
+/* ---------------- 策划提案 / 产品设计（AI 专家生成） ---------------- */
+
+const renderContent = text => String(text || '').split('\n').map(line => {
+  const t = line.trim();
+  if (!t) return '';
+  if (t.startsWith('## ')) return `<h4 class="content-h4">${esc(t.slice(3))}</h4>`;
+  return `<p class="content-p">${esc(t)}</p>`;
+}).join('');
+
+function proposalCard(p) {
+  return `<article class="creative-card" data-action="view-proposal" data-id="${p.id}">
+    <div class="creative-card-top"><span class="creative-tag">${icon('bulb')}策划提案</span>${statusBadge(p.status||'草稿')}</div>
+    <h3>${esc(p.title||p.idea||'未命名提案')}</h3>
+    <p class="creative-idea">${esc(p.idea||'')}</p>
+    <div class="creative-meta">${p.culture?`<span>${icon('spark')}${esc(p.culture)}</span>`:''}${p.audience?`<span>${icon('users')}${esc(p.audience)}</span>`:''}${p.priceBand?`<span>${icon('tag')}${esc(p.priceBand)}</span>`:''}</div>
+    <div class="creative-foot"><span class="cell-sub">${esc(p.createdAt||'')}</span><span class="cell-sub">${p.content?'已含 AI 生成内容':'尚未生成'}</span></div>
+  </article>`;
+}
+
+function renderProposals() {
+  const f = ui.filters.proposals || {};
+  const rows = db.proposals.filter(p => {
+    const text = `${p.title}${p.idea}${p.culture}${p.audience}`.toLowerCase();
+    if (f.search && !text.includes(f.search.toLowerCase())) return false;
+    if (f.status && p.status !== f.status) return false;
+    return true;
+  }).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+  return `${pageHeading('CREATIVE PROPOSAL','策划提案','输入创意灵感，AI 专家生成结构化策划提案，为产品立项提供完整依据。',`<button class="secondary-btn" data-action="export" data-type="proposals">${icon('download')}导出</button>${canEdit()?`<button class="primary-btn" data-action="add-proposal">${icon('plus')}新建提案</button>`:readOnlyChip()}`)}
+  <section class="stats-grid"><div class="stat-card"><div class="stat-top"><span>策划提案</span><i class="stat-icon">${icon('bulb')}</i></div><div class="stat-value">${db.proposals.length}<small>份</small></div><div class="stat-foot">产品立项策划</div></div><div class="stat-card"><div class="stat-top"><span>草稿</span><i class="stat-icon blue">${icon('file')}</i></div><div class="stat-value">${db.proposals.filter(p=>p.status==='草稿').length}<small>份</small></div><div class="stat-foot">待完善创意信息</div></div><div class="stat-card"><div class="stat-top"><span>已生成</span><i class="stat-icon orange">${icon('wand')}</i></div><div class="stat-value">${db.proposals.filter(p=>p.status==='已生成').length}<small>份</small></div><div class="stat-foot">含 AI 生成内容</div></div><div class="stat-card"><div class="stat-top"><span>已采纳</span><i class="stat-icon red">${icon('checkCircle')}</i></div><div class="stat-value">${db.proposals.filter(p=>p.status==='已采纳').length}<small>份</small></div><div class="stat-foot">进入立项开发</div></div></section>
+  ${filterBar('proposals','搜索提案标题、创意或文化元素…',selectFilter('proposals','status',['草稿','已生成','已采纳'],f.status))}
+  <section class="creative-grid">${rows.map(proposalCard).join('')}</section>${!rows.length?emptyState('暂无策划提案','点右上角「新建提案」，输入创意信息后由 AI 专家生成'):''}`;
+}
+
+function designCard(d) {
+  return `<article class="creative-card" data-action="view-design" data-id="${d.id}">
+    <div class="creative-card-top"><span class="creative-tag design">${icon('palette')}设计方案</span>${statusBadge(d.status||'草稿')}</div>
+    <h3>${esc(d.title||d.theme||'未命名设计')}</h3>
+    <p class="creative-idea">${esc(d.theme||'')}</p>
+    <div class="creative-meta">${d.type?`<span>${icon('box')}${esc(d.type)}</span>`:''}${d.style?`<span>${icon('palette')}${esc(d.style)}</span>`:''}${d.color?`<span>${icon('spark')}${esc(d.color)}</span>`:''}</div>
+    <div class="creative-foot"><span class="cell-sub">${esc(d.createdAt||'')}</span><span class="cell-sub">${d.proposalId?`关联提案：${esc(proposalById(d.proposalId)?.title||'')}`:'未关联提案'}</span></div>
+  </article>`;
+}
+
+function renderDesigns() {
+  const f = ui.filters.designs || {};
+  const rows = db.designs.filter(d => {
+    const text = `${d.title}${d.theme}${d.type}${d.style}`.toLowerCase();
+    if (f.search && !text.includes(f.search.toLowerCase())) return false;
+    if (f.status && d.status !== f.status) return false;
+    return true;
+  }).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+  return `${pageHeading('PRODUCT DESIGN','产品设计','从策划提案到落地设计，AI 专家生成设计方案与工艺要点。',`<button class="secondary-btn" data-action="export" data-type="designs">${icon('download')}导出</button>${canEdit()?`<button class="primary-btn" data-action="add-design">${icon('plus')}新建设计</button>`:readOnlyChip()}`)}
+  <section class="stats-grid"><div class="stat-card"><div class="stat-top"><span>设计方案</span><i class="stat-icon">${icon('palette')}</i></div><div class="stat-value">${db.designs.length}<small>份</small></div><div class="stat-foot">产品视觉方案</div></div><div class="stat-card"><div class="stat-top"><span>草稿</span><i class="stat-icon blue">${icon('file')}</i></div><div class="stat-value">${db.designs.filter(d=>d.status==='草稿').length}<small>份</small></div><div class="stat-foot">待补充设计方向</div></div><div class="stat-card"><div class="stat-top"><span>已生成</span><i class="stat-icon orange">${icon('wand')}</i></div><div class="stat-value">${db.designs.filter(d=>d.status==='已生成').length}<small>份</small></div><div class="stat-foot">含 AI 生成方案</div></div><div class="stat-card"><div class="stat-top"><span>已采纳</span><i class="stat-icon red">${icon('checkCircle')}</i></div><div class="stat-value">${db.designs.filter(d=>d.status==='已采纳').length}<small>份</small></div><div class="stat-foot">进入打样阶段</div></div></section>
+  ${filterBar('designs','搜索设计主题、类型或风格…',selectFilter('designs','status',['草稿','已生成','已采纳'],f.status))}
+  <section class="creative-grid">${rows.map(designCard).join('')}</section>${!rows.length?emptyState('暂无设计方案','点右上角「新建设计」，输入设计方向后由 AI 专家生成'):''}`;
+}
+
+
 /* ---------------- 修改记录（操作留痕） ---------------- */
 
 const logTime = value => {
@@ -771,9 +909,9 @@ async function loadMembers() {
 
 function render() {
   updateShell();
-  const pages={dashboard:renderDashboard,clients:renderClients,products:renderProducts,projects:renderProjects,tasks:renderTasks,inventory:renderInventory,staff:renderStaff,logs:renderLogs};
+  const pages={dashboard:renderDashboard,clients:renderClients,products:renderProducts,projects:renderProjects,tasks:renderTasks,inventory:renderInventory,staff:renderStaff,logs:renderLogs,suppliers:renderSuppliers,inquiries:renderInquiries,proposals:renderProposals,designs:renderDesigns};
   $('#pageContent').innerHTML=(pages[ui.page]||renderDashboard)();
-  const count=$$('.table-card tbody tr').length + $$('.project-card').length + $$('.task-card').length + $$('.staff-card').length;
+  const count=$$('.table-card tbody tr').length + $$('.project-card').length + $$('.task-card').length + $$('.staff-card').length + $$('.creative-card').length + $$('.inquiry-card').length;
   if($('#filterCount')) $('#filterCount').textContent=`共 ${count} 条记录`;
   window.scrollTo({top:0,behavior:'instant'});
 }
@@ -1096,6 +1234,137 @@ function openPaymentForm(projectId) {
     ${inputField('备注','note','项目回款')}<input type="hidden" name="projectId" value="${projectId}">`,'确认回款')});
 }
 
+/* ---------------- 供应商 / 采购询价 ---------------- */
+
+function openSupplierForm(id) {
+  const s = supplierById(id) || {name:'',category:'',contact:'',phone:'',email:'',address:'',rating:4,cooperation:'待考察',note:''};
+  openModal({title:id?'编辑供应商':'新增供应商',subtitle:'记录供应商档案、主营品类与合作评级',eyebrow:'SUPPLIER PROFILE',body:formShell(`
+    ${inputField('供应商名称','name',s.name,{required:true})}${inputField('主营品类','category',s.category,{placeholder:'例如：陶瓷 / 印刷包装'})}
+    ${inputField('联系人','contact',s.contact)}${inputField('联系电话','phone',s.phone)}
+    ${inputField('邮箱','email',s.email,{type:'email'})}${inputField('地址','address',s.address)}
+    ${inputField('合作评分（1-5）','rating',s.rating,{type:'number',min:1,max:5,step:'0.1',required:true})}${selectField('合作状态','cooperation',supplierCooperation,s.cooperation)}
+    ${textField('备注','note',s.note)}
+    <input type="hidden" name="id" value="${id||''}">`,'保存供应商')});
+}
+
+function openInquiryForm(id) {
+  const q = inquiryById(id) || {title:'',productName:'',spec:'',quantity:1000,targetPrice:'',deadline:iso(7),note:'',status:'询价中'};
+  openModal({title:id?'编辑询价单':'发起采购询价',subtitle:'填写产品信息后，可在列表发起 1688 询价',eyebrow:'PROCUREMENT INQUIRY',wide:true,body:formShell(`
+    ${inputField('询价标题','title',q.title,{required:true,placeholder:'例如：宋韵礼盒采购询价'})}${inputField('产品名称','productName',q.productName,{required:true})}
+    ${inputField('规格 / 要求','spec',q.spec,{placeholder:'材质、尺寸、工艺等'})}${inputField('采购数量','quantity',q.quantity,{type:'number',min:1,required:true})}
+    ${inputField('目标单价（元）','targetPrice',q.targetPrice,{type:'number',min:0,step:'0.01',hint:'用于 1688 询价比价参考'})}${inputField('询价截止日期','deadline',q.deadline,{type:'date',required:true})}
+    ${textField('备注','note',q.note)}
+    <input type="hidden" name="id" value="${id||''}">`, id?'保存询价单':'发起询价')});
+}
+
+async function runInquiry1688(id) {
+  const q = inquiryById(id);
+  if (!q) return;
+  toast('正在向 1688 平台发起询价…（演示模式）');
+  try {
+    const res = await apiFetch('/api/ai/inquiry', {method:'POST', body: JSON.stringify({productName:q.productName, spec:q.spec, quantity:q.quantity, targetPrice:q.targetPrice})});
+    q.quotes = (res.quotes || []).map(x => ({...x, id: uid('q')}));
+    q.status = '已比价'; q.chosenQuoteId = '';
+    audit('update', `询价 · ${q.productName}`, `1688 询价返回 ${q.quotes.length} 家报价（演示）`);
+    save(); render();
+    toast(`已获取 ${q.quotes.length} 家供应商报价，可在列表比价定标`);
+  } catch (error) { toast(error.message, true); }
+}
+
+function chooseQuote(inquiryId, quoteId) {
+  const q = inquiryById(inquiryId);
+  const quote = q && (q.quotes || []).find(x => x.id === quoteId);
+  if (!q || !quote) return;
+  q.chosenQuoteId = quoteId; q.status = '已定标';
+  audit('update', `询价 · ${q.productName}`, `定标供应商 ${quote.supplierName} · 单价 ${money(quote.price)}`);
+  save(); render();
+  toast(`已定标「${quote.supplierName}」· ${money(quote.price)}`);
+}
+
+/* ---------------- 策划提案 / 产品设计（AI 专家） ---------------- */
+
+/** 通用 AI 生成：调用 /api/ai/* 后回填 content 文本域 */
+async function runAiGenerate(endpoint, label) {
+  const form = $('#businessForm');
+  if (!form) return;
+  const data = formObject(form);
+  if (!data.title && !data.idea && !data.theme) { toast('请先填写创意信息', true); return; }
+  const btn = $('#aiGenerateBtn');
+  const old = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = `${icon('wand')}生成中…`;
+  try {
+    const res = await apiFetch(endpoint, {method:'POST', body: JSON.stringify(data)});
+    const ta = form.querySelector('[name="content"]');
+    if (ta) ta.value = res.text;
+    const titleInp = form.querySelector('[name="title"]');
+    if (titleInp && !titleInp.value) titleInp.value = res.title;
+    const statusSel = form.querySelector('[name="status"]');
+    if (statusSel) statusSel.value = '已生成';
+    audit('create', `AI 生成 · ${label}`, '生成结构化内容');
+    toast(`${label}已生成，可继续编辑后保存`);
+  } catch (error) { toast(error.message, true); }
+  finally { btn.disabled = false; btn.innerHTML = old; }
+}
+
+function openProposalForm(id) {
+  const p = proposalById(id) || {title:'',idea:'',culture:'',audience:'',priceBand:'',channel:'',budget:'',style:'',content:'',status:'草稿'};
+  openModal({title:id?'编辑策划提案':'新建策划提案',subtitle:'输入创意信息，AI 专家生成结构化策划提案（演示模式）',eyebrow:'CREATIVE PROPOSAL',wide:true,body:formShell(`
+    ${inputField('提案标题','title',p.title,{full:true,placeholder:'例如：宋韵四季礼盒'})}
+    ${textField('创意灵感 / 核心卖点','idea',p.idea)}
+    ${inputField('文化元素 / IP 来源','culture',p.culture,{placeholder:'例如：宋韵文化、敦煌壁画'})}${inputField('目标人群','audience',p.audience,{placeholder:'例如：18-35 岁年轻群体'})}
+    ${inputField('价格带','priceBand',p.priceBand,{placeholder:'例如：中端 50-200 元'})}${inputField('销售渠道','channel',p.channel,{placeholder:'例如：线上电商 + 文旅门店'})}
+    ${inputField('预算区间','budget',p.budget,{placeholder:'例如：首批 10 万元内'})}${inputField('风格调性','style',p.style,{placeholder:'例如：简约雅致'})}
+    <div class="form-group full ai-panel">
+      <div class="ai-panel-head">${icon('wand')}<div><strong>AI 专家生成</strong><small>填入上方创意信息后，一键生成结构化策划提案</small></div></div>
+      <button type="button" class="primary-btn" id="aiGenerateBtn">${icon('wand')}生成策划提案</button>
+    </div>
+    ${textField('提案内容（生成后可编辑）','content',p.content)}
+    ${selectField('状态','status',['草稿','已生成','已采纳'],p.status||'草稿')}
+    <input type="hidden" name="id" value="${id||''}">`, id?'保存提案':'创建提案')});
+  const btn = $('#aiGenerateBtn');
+  if (btn) btn.addEventListener('click', () => runAiGenerate('/api/ai/proposal', '策划提案'));
+}
+
+function openDesignForm(id) {
+  const d = designById(id) || {title:'',proposalId:'',type:'礼盒套装',theme:'',style:'',color:'',material:'',audience:'',spec:'',content:'',status:'草稿'};
+  openModal({title:id?'编辑设计方案':'新建设计方案',subtitle:'输入设计方向，AI 专家生成设计方案与工艺要点（演示模式）',eyebrow:'PRODUCT DESIGN',wide:true,body:formShell(`
+    ${inputField('设计对象 / 产品名','title',d.title,{placeholder:'例如：宋韵四季礼盒'})}${selectField('产品类型','type',['礼盒套装','茶器','潮玩','文具','服饰','家居','其他'],d.type)}
+    ${textField('设计主题 / 文化元素','theme',d.theme)}
+    ${selectField('关联策划提案','proposalId',[['','不关联'],...db.proposals.map(p=>[p.id,p.title||p.idea])],d.proposalId||'')}${inputField('风格方向','style',d.style,{placeholder:'例如：现代简约、国潮'})}
+    ${inputField('色彩倾向','color',d.color,{placeholder:'例如：低饱和自然色系'})}${inputField('材质偏好','material',d.material,{placeholder:'例如：特种纸 / 陶瓷'})}
+    ${inputField('目标人群','audience',d.audience,{placeholder:'例如：年轻消费群体'})}${inputField('尺寸 / 规格','spec',d.spec,{placeholder:'例如：常规尺寸'})}
+    <div class="form-group full ai-panel">
+      <div class="ai-panel-head">${icon('wand')}<div><strong>AI 专家生成</strong><small>填入上方设计方向后，一键生成设计方案</small></div></div>
+      <button type="button" class="primary-btn" id="aiGenerateBtn">${icon('wand')}生成设计方案</button>
+    </div>
+    ${textField('设计内容（生成后可编辑）','content',d.content)}
+    ${selectField('状态','status',['草稿','已生成','已采纳'],d.status||'草稿')}
+    <input type="hidden" name="id" value="${id||''}">`, id?'保存设计':'创建设计')});
+  const btn = $('#aiGenerateBtn');
+  if (btn) btn.addEventListener('click', () => runAiGenerate('/api/ai/design', '设计方案'));
+}
+
+function viewProposal(id) {
+  const p = proposalById(id); if (!p) return;
+  logView(`策划提案 · ${p.title || p.idea}`, '查看策划提案内容');
+  openModal({title:p.title || '策划提案',subtitle:`${p.status || '草稿'} · 创建 ${p.createdAt || ''}`,eyebrow:'CREATIVE PROPOSAL',wide:true,body:`
+    <div class="detail-meta-grid">${p.culture?`<div><span>文化元素</span><strong>${esc(p.culture)}</strong></div>`:''}${p.audience?`<div><span>目标人群</span><strong>${esc(p.audience)}</strong></div>`:''}${p.priceBand?`<div><span>价格带</span><strong>${esc(p.priceBand)}</strong></div>`:''}${p.channel?`<div><span>销售渠道</span><strong>${esc(p.channel)}</strong></div>`:''}</div>
+    ${p.idea?`<div class="detail-section"><h4>创意灵感</h4><p style="font-size:11px;line-height:1.8;color:var(--muted);margin:0">${esc(p.idea)}</p></div>`:''}
+    <div class="detail-section"><h4>提案内容</h4><div class="content-body">${renderContent(p.content) || '<p class="form-hint">尚未生成内容，点击「编辑提案」后用 AI 专家生成。</p>'}</div></div>
+    <div class="form-footer"><button class="secondary-btn" data-close="modal">关闭</button>${canEdit()?`<button class="primary-btn" data-action="edit-proposal" data-id="${p.id}">${icon('edit')}编辑提案</button>`:''}</div>`});
+}
+
+function viewDesign(id) {
+  const d = designById(id); if (!d) return;
+  logView(`设计方案 · ${d.title || d.theme}`, '查看设计方案内容');
+  const ref = d.proposalId ? proposalById(d.proposalId) : null;
+  openModal({title:d.title || '设计方案',subtitle:`${d.status || '草稿'} · 创建 ${d.createdAt || ''}`,eyebrow:'PRODUCT DESIGN',wide:true,body:`
+    <div class="detail-meta-grid">${d.type?`<div><span>产品类型</span><strong>${esc(d.type)}</strong></div>`:''}${d.style?`<div><span>风格方向</span><strong>${esc(d.style)}</strong></div>`:''}${d.color?`<div><span>色彩倾向</span><strong>${esc(d.color)}</strong></div>`:''}${d.material?`<div><span>材质偏好</span><strong>${esc(d.material)}</strong></div>`:''}</div>
+    ${ref?`<div class="detail-section"><h4>关联策划提案</h4><button class="search-result" data-action="view-proposal" data-id="${ref.id}"><span>${icon('bulb')}</span><div><strong>${esc(ref.title || ref.idea)}</strong><small>点击查看提案内容</small></div></button></div>`:''}
+    <div class="detail-section"><h4>设计内容</h4><div class="content-body">${renderContent(d.content) || '<p class="form-hint">尚未生成内容，点击「编辑设计」后用 AI 专家生成。</p>'}</div></div>
+    <div class="form-footer"><button class="secondary-btn" data-close="modal">关闭</button>${canEdit()?`<button class="primary-btn" data-action="edit-design" data-id="${d.id}">${icon('edit')}编辑设计</button>`:''}</div>`});
+}
+
 function formObject(form) { return Object.fromEntries(new FormData(form).entries()); }
 function numberFields(obj,fields) { fields.forEach(k=>obj[k]=Number(obj[k])||0);return obj; }
 async function handleSubmit(event) {
@@ -1222,6 +1491,25 @@ async function handleSubmit(event) {
       if(removed) db.staff=db.staff.filter(s=>s.id!==data.staffId);
       audit(removed?'delete':'update',`交接 · ${from} → ${to}`,`${tasks} 项任务、${stages} 个项目节点、${managers} 个在管项目`);
       toast(`已把 ${from} 的 ${tasks} 项任务、${stages} 个项目节点移交给 ${to}${removed?'，并删除原员工档案':''}`);
+    } else if(title==='新增供应商'||title==='编辑供应商') {
+      numberFields(data,['rating']);data.rating=clamp(Number(data.rating)||4,1,5);
+      if(db.suppliers.some(s=>s.name===data.name&&s.id!==data.id)) throw new Error('已存在同名供应商');
+      if(data.id) Object.assign(supplierById(data.id),data);else db.suppliers.push({...data,id:uid('sup'),createdAt:iso()});
+      audit(data.id?'update':'create',`供应商 · ${data.name}`,`合作状态 ${data.cooperation}`);
+      toast(data.id?'供应商档案已更新':'供应商已添加');
+    } else if(title==='发起采购询价'||title==='编辑询价单') {
+      numberFields(data,['quantity','targetPrice']);
+      if(data.id) Object.assign(inquiryById(data.id),data);else db.inquiries.push({...data,id:uid('inq'),quotes:[],chosenQuoteId:'',createdAt:iso()});
+      audit(data.id?'update':'create',`询价 · ${data.productName}`,`数量 ${data.quantity} 件`);
+      toast(data.id?'询价单已更新':'询价单已创建，可在列表发起 1688 询价');
+    } else if(title==='新建策划提案'||title==='编辑策划提案') {
+      if(data.id) Object.assign(proposalById(data.id),data);else db.proposals.push({...data,id:uid('pro'),createdAt:iso()});
+      audit(data.id?'update':'create',`提案 · ${data.title||data.idea}`,`状态 ${data.status}`);
+      toast(data.id?'提案已保存':'提案已创建');
+    } else if(title==='新建设计方案'||title==='编辑设计方案') {
+      if(data.id) Object.assign(designById(data.id),data);else db.designs.push({...data,id:uid('des'),createdAt:iso()});
+      audit(data.id?'update':'create',`设计 · ${data.title||data.theme}`,`状态 ${data.status}`);
+      toast(data.id?'设计方案已保存':'设计方案已创建');
     }
     save();render();if(!title.startsWith('更新节点')&&title!=='登记项目回款')closeModal();
   } catch(error) { toast(error.message,true); }
@@ -1244,6 +1532,10 @@ function exportCSV(type) {
   else if(type==='movements'){name='库存出入库流水';rows=[['流水号','类型','产品编号','产品名称','数量','时间','经办人','关联项目','备注'],...db.movements.map(m=>[m.id,m.type==='in'?'入库':'出库',productById(m.productId)?.code,productById(m.productId)?.name,m.quantity,m.date,m.operator,projectById(m.projectId)?.name,m.note])];}
   else if(type==='staff'){name='员工档案';rows=[['姓名','岗位','联系方式','在职状态','入职日期','待办任务','逾期任务','项目节点','在管项目','备注'],...db.staff.map(s=>{const w=staffWorkload(s.name);return [s.name,s.role,s.phone,s.status,s.joinedAt,w.tasks.length,w.overdue,w.stages.length,w.managed.length,s.note]})];}
   else if(type==='logs'){name='操作记录';rows=[['时间','操作人','角色','动作','对象','说明'],...(ui.logs||[]).map(l=>[logTime(l.at),l.actor,ROLE_LABEL[l.role]||l.role,ACTION_LABEL[l.action]||l.action,l.target,l.detail])];}
+  else if(type==='suppliers'){name='供应商档案';rows=[['供应商名称','主营品类','联系人','联系电话','邮箱','地址','合作评分','合作状态','备注'],...db.suppliers.map(s=>[s.name,s.category,s.contact,s.phone,s.email,s.address,s.rating,s.cooperation,s.note])];}
+  else if(type==='inquiries'){name='采购询价';rows=[['标题','产品名称','规格','数量','目标单价','截止日期','状态','定标供应商','定标单价'],...db.inquiries.map(q=>{const c=(q.quotes||[]).find(x=>x.id===q.chosenQuoteId);return [q.title,q.productName,q.spec,q.quantity,q.targetPrice,q.deadline,q.status,c?c.supplierName:'',c?c.price:'']})];}
+  else if(type==='proposals'){name='策划提案';rows=[['标题','创意灵感','文化元素','目标人群','价格带','销售渠道','预算','风格','状态','提案内容'],...db.proposals.map(p=>[p.title,p.idea,p.culture,p.audience,p.priceBand,p.channel,p.budget,p.style,p.status,p.content])];}
+  else if(type==='designs'){name='设计方案';rows=[['标题','产品类型','设计主题','风格','色彩','材质','目标人群','规格','状态','关联提案','设计内容'],...db.designs.map(d=>[d.title,d.type,d.theme,d.style,d.color,d.material,d.audience,d.spec,d.status,proposalById(d.proposalId)?.title||'',d.content])];}
   else {name='经营数据简报';rows=[['指标','数值'],['项目总数',db.projects.length],['进行中项目',db.projects.filter(p=>p.status!=='已完成').length],['合同总额',db.projects.reduce((s,p)=>s+p.amount,0)],['累计回款',db.projects.reduce((s,p)=>s+p.received,0)],['实时库存',db.products.reduce((s,p)=>s+stockOf(p.id),0)],['待办任务',db.tasks.filter(t=>t.status!=='已完成').length]];}
   const csv='\ufeff'+rows.map(row=>row.map(cell=>`"${String(cell??'').replace(/"/g,'""')}"`).join(',')).join('\n');
   const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`造物集_${name}_${iso()}.csv`;a.click();URL.revokeObjectURL(url);toast(`${name}已导出为 CSV 文件`);
@@ -1257,7 +1549,9 @@ function globalSearch(query) {
     ...db.clients.filter(c=>`${c.company}${c.name}${c.phone}`.toLowerCase().includes(q)).map(c=>({page:'clients',id:c.id,title:c.company,sub:`客户 · ${c.name} · ${c.phone}`,icon:'users'})),
     ...db.products.filter(p=>`${p.name}${p.code}${p.type}`.toLowerCase().includes(q)).map(p=>({page:'products',id:p.id,title:p.name,sub:`产品 · ${p.code} · 库存 ${stockOf(p.id)}`,icon:'box'})),
     ...db.projects.filter(p=>`${p.name}${p.code}`.toLowerCase().includes(q)).map(p=>({page:'projects',id:p.id,title:p.name,sub:`项目 · ${p.code} · ${projectProgress(p)}%`,icon:'route'})),
-    ...db.staff.filter(s=>`${s.name}${s.role}${s.phone||''}`.toLowerCase().includes(q)).map(s=>({page:'staff',id:s.id,title:s.name,sub:`员工 · ${s.role||'未填岗位'}${s.phone?` · ${s.phone}`:''}`,icon:'users'}))
+    ...db.staff.filter(s=>`${s.name}${s.role}${s.phone||''}`.toLowerCase().includes(q)).map(s=>({page:'staff',id:s.id,title:s.name,sub:`员工 · ${s.role||'未填岗位'}${s.phone?` · ${s.phone}`:''}`,icon:'users'})),
+    ...db.suppliers.filter(s=>`${s.name}${s.category}${s.contact||''}`.toLowerCase().includes(q)).map(s=>({page:'suppliers',id:s.id,title:s.name,sub:`供应商 · ${s.category||'未填品类'}`,icon:'truck'})),
+    ...db.proposals.filter(p=>`${p.title||''}${p.idea||''}${p.culture||''}`.toLowerCase().includes(q)).map(p=>({page:'proposals',id:p.id,title:p.title||p.idea,sub:`策划提案 · ${p.status||'草稿'}`,icon:'bulb'}))
   ].slice(0,8);
   box.innerHTML=results.length?results.map(r=>`<button class="search-result" data-action="search-go" data-page="${r.page}" data-id="${r.id}"><span>${icon(r.icon)}</span><div><strong>${esc(r.title)}</strong><small>${esc(r.sub)}</small></div></button>`).join(''):'<div class="search-empty">未找到相关客户、产品或项目</div>';
   box.classList.add('show');
@@ -1266,7 +1560,11 @@ function globalSearch(query) {
 // 全局交互：统一事件委托，确保动态页面上的按钮始终可用。
 const WRITE_ACTIONS = new Set(['add-client','edit-client','add-product','edit-product','add-project','edit-project',
   'edit-stage','add-task','add-staff','edit-staff','handover-staff','remove-staff','confirm-remove-staff',
-  'toggle-staff','add-movement','add-invoice','add-payment','load-demo','add-member','reset-member','toggle-member','remove-member','confirm-remove-member']);
+  'toggle-staff','add-movement','add-invoice','add-payment','load-demo','add-member','reset-member','toggle-member','remove-member','confirm-remove-member',
+  'add-supplier','edit-supplier','remove-supplier','confirm-remove-supplier',
+  'add-inquiry','edit-inquiry','run-inquiry','choose-quote','remove-inquiry','confirm-remove-inquiry',
+  'add-proposal','edit-proposal','remove-proposal','confirm-remove-proposal',
+  'add-design','edit-design','remove-design','confirm-remove-design']);
 
 document.addEventListener('click',event=>{
   const nav=event.target.closest('[data-nav]');if(nav){navigate(nav.dataset.nav);return;}
@@ -1308,6 +1606,26 @@ document.addEventListener('click',event=>{
   if(action==='add-movement')openMovementForm(id,el.dataset.type||'in');
   if(action==='add-invoice')openInvoiceForm(id);
   if(action==='add-payment')openPaymentForm(id);
+  if(action==='add-supplier')openSupplierForm();
+  if(action==='edit-supplier')openSupplierForm(id);
+  if(action==='remove-supplier')openConfirm({title:'删除供应商',subtitle:supplierById(id)?.name,text:'确认删除该供应商档案？删除后不可恢复。',label:'确认删除',action:'confirm-remove-supplier',id,danger:true});
+  if(action==='confirm-remove-supplier'){db.suppliers=db.suppliers.filter(s=>s.id!==id);audit('delete','供应商','删除供应商档案');save();render();closeModal();toast('供应商已删除');}
+  if(action==='add-inquiry')openInquiryForm();
+  if(action==='edit-inquiry')openInquiryForm(id);
+  if(action==='run-inquiry')runInquiry1688(id);
+  if(action==='choose-quote')chooseQuote(id,el.dataset.quote);
+  if(action==='remove-inquiry')openConfirm({title:'删除询价单',subtitle:inquiryById(id)?.productName,text:'确认删除该询价单？删除后不可恢复。',label:'确认删除',action:'confirm-remove-inquiry',id,danger:true});
+  if(action==='confirm-remove-inquiry'){db.inquiries=db.inquiries.filter(q=>q.id!==id);save();render();closeModal();toast('询价单已删除');}
+  if(action==='add-proposal')openProposalForm();
+  if(action==='edit-proposal')openProposalForm(id);
+  if(action==='view-proposal')viewProposal(id);
+  if(action==='remove-proposal')openConfirm({title:'删除策划提案',subtitle:proposalById(id)?.title,text:'确认删除该策划提案？删除后不可恢复。',label:'确认删除',action:'confirm-remove-proposal',id,danger:true});
+  if(action==='confirm-remove-proposal'){db.proposals=db.proposals.filter(p=>p.id!==id);save();render();closeModal();toast('策划提案已删除');}
+  if(action==='add-design')openDesignForm();
+  if(action==='edit-design')openDesignForm(id);
+  if(action==='view-design')viewDesign(id);
+  if(action==='remove-design')openConfirm({title:'删除设计方案',subtitle:designById(id)?.title,text:'确认删除该设计方案？删除后不可恢复。',label:'确认删除',action:'confirm-remove-design',id,danger:true});
+  if(action==='confirm-remove-design'){db.designs=db.designs.filter(d=>d.id!==id);save();render();closeModal();toast('设计方案已删除');}
   if(action==='open-reminders')openReminders();
   if(action==='load-demo'){db=normalizeDb(structuredClone(seed));audit('create','示例数据','载入整套示例数据');save();render();toast('已载入示例数据，可直接修改或清空');}
   if(action==='task-view'){ui.taskView=el.dataset.view;render();}
@@ -1321,7 +1639,7 @@ document.addEventListener('click',event=>{
   if(action==='logout-confirm')confirmLogout();
   if(action==='confirm-logout')logout();
   if(action==='reminder-go'){closeDrawer();navigate(el.dataset.page);if(el.dataset.page==='projects')setTimeout(()=>openProjectDetail(id),100);if(el.dataset.page==='clients')setTimeout(()=>openClientDetail(id),100);}
-  if(action==='search-go'){$('#searchResults').classList.remove('show');$('#globalSearch').value='';navigate(el.dataset.page);if(el.dataset.page==='projects')setTimeout(()=>openProjectDetail(id),100);if(el.dataset.page==='clients')setTimeout(()=>openClientDetail(id),100);if(el.dataset.page==='products')setTimeout(()=>openProductForm(id),100);if(el.dataset.page==='staff')setTimeout(()=>openStaffForm(id),100);}
+  if(action==='search-go'){$('#searchResults').classList.remove('show');$('#globalSearch').value='';navigate(el.dataset.page);if(el.dataset.page==='projects')setTimeout(()=>openProjectDetail(id),100);if(el.dataset.page==='clients')setTimeout(()=>openClientDetail(id),100);if(el.dataset.page==='products')setTimeout(()=>openProductForm(id),100);if(el.dataset.page==='staff')setTimeout(()=>openStaffForm(id),100);if(el.dataset.page==='suppliers')setTimeout(()=>openSupplierForm(id),100);if(el.dataset.page==='proposals')setTimeout(()=>viewProposal(id),100);}
 });
 
 document.addEventListener('input',event=>{
